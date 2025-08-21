@@ -1,0 +1,260 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8" />
+  <title>Orders Viewer</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <style>
+    :root {
+      --bg: #0f172a;
+      --panel: #111827;
+      --accent: #8b5cf6;
+      --ok: #10b981;
+      --err: #ef4444;
+      --text: #e5e7eb;
+      --muted: #9ca3af;
+      --border: #1f2937;
+      --input: #111827;
+      --btn: #1f2937;
+      --btn-hover: #374151;
+      --code-bg: #0b1220;
+    }
+    * { box-sizing: border-box; }
+    html, body { height: 100%; }
+    body {
+      margin: 0; padding: 0;
+      background: radial-gradient(1200px 800px at 80% -100px, #1f2937 0%, #0b1220 40%, var(--bg) 100%);
+      color: var(--text);
+      font: 500 16px/1.5 -apple-system,BlinkMacSystemFont,Segoe UI,Roboto,Inter,Helvetica,Arial,"Apple Color Emoji","Segoe UI Emoji";
+    }
+    .container {
+      max-width: 900px; margin: 40px auto; padding: 0 16px;
+    }
+    .card {
+      background: linear-gradient(180deg, rgba(139,92,246,0.09), rgba(16,185,129,0.04) 60%, rgba(17,24,39,0.85));
+      border: 1px solid var(--border);
+      backdrop-filter: blur(6px);
+      border-radius: 16px;
+      box-shadow: 0 10px 30px rgba(0,0,0,0.35), 0 0 0 1px rgba(139,92,246,0.2) inset;
+      overflow: hidden;
+    }
+    .header {
+      padding: 18px 20px;
+      border-bottom: 1px solid var(--border);
+      display: flex; align-items: center; gap: 12px; flex-wrap: wrap;
+      background: linear-gradient(180deg, rgba(17,24,39,0.6), rgba(17,24,39,0.15));
+    }
+    .logo {
+      display: inline-flex; align-items: center; justify-content: center;
+      width: 40px; height: 40px; border-radius: 10px;
+      background: linear-gradient(135deg, rgba(139,92,246,0.35), rgba(16,185,129,0.25), rgba(56,189,248,0.25));
+      color: white; font-weight: 800; letter-spacing: 0.5px;
+      border: 1px solid rgba(139,92,246,0.5);
+      box-shadow: 0 6px 18px rgba(139,92,246,0.35);
+    }
+    .title {
+      font-size: 18px; font-weight: 700;
+      letter-spacing: 0.3px;
+    }
+    .subtitle {
+      color: var(--muted); font-size: 14px; margin-left: auto;
+    }
+    .controls {
+      display: grid; grid-template-columns: 1fr auto auto; gap: 10px;
+      padding: 16px; background: rgba(17,24,39,0.35);
+      border-bottom: 1px solid var(--border);
+    }
+    .input {
+      display: flex; gap: 8px; align-items: center;
+      background: var(--input);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px 12px;
+      box-shadow: 0 2px 10px rgba(0,0,0,0.15) inset;
+    }
+    .input input {
+      flex: 1; background: transparent; border: 0; outline: 0;
+      color: var(--text); font-size: 15px;
+    }
+    .btn {
+      background: var(--btn);
+      border: 1px solid var(--border);
+      color: var(--text);
+      padding: 10px 14px;
+      border-radius: 10px;
+      cursor: pointer;
+      transition: background .15s ease, transform .02s ease;
+      box-shadow: 0 4px 14px rgba(0,0,0,0.3);
+    }
+    .btn:hover { background: var(--btn-hover); }
+    .btn:active { transform: translateY(1px); }
+    .btn.primary {
+      background: linear-gradient(135deg, rgba(139,92,246,0.35), rgba(56,189,248,0.3));
+      border-color: rgba(139,92,246,0.6);
+    }
+    .status {
+      padding: 10px 16px;
+      display: flex; align-items: center; gap: 8px;
+      color: var(--muted);
+      background: rgba(17,24,39,0.3);
+      border-bottom: 1px solid var(--border);
+      font-size: 14px;
+    }
+    .status .dot {
+      width: 10px; height: 10px; border-radius: 50%;
+      background: var(--muted);
+      box-shadow: 0 0 12px currentColor;
+    }
+    .status.ok .dot { background: var(--ok); }
+    .status.err .dot { background: var(--err); }
+    .content {
+      padding: 16px;
+      background: linear-gradient(180deg, rgba(11,18,32,0.7), rgba(15,23,42,0.9));
+    }
+    .grid {
+      display: grid; gap: 16px;
+      grid-template-columns: 1fr;
+    }
+    @media (min-width: 900px) {
+      .grid { grid-template-columns: 1.1fr 0.9fr; }
+    }
+    .panel {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 14px;
+      box-shadow: 0 10px 28px rgba(0,0,0,0.25);
+    }
+    .panel h3 {
+      margin: 0 0 10px; font-size: 16px; color: #c7d2fe; letter-spacing: 0.3px;
+    }
+    pre {
+      margin: 0; overflow: auto; max-height: 520px;
+      background: var(--code-bg);
+      border-radius: 10px;
+      padding: 12px;
+      border: 1px solid var(--border);
+      box-shadow: 0 4px 20px rgba(0,0,0,0.35) inset;
+    }
+    code { color: #d1fae5; font-family: ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace; font-size: 13px; }
+    .muted { color: var(--muted); }
+    .hint { font-size: 12px; color: var(--muted); margin-top: 8px; }
+    .kbd {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 12px; background: #0b1220; padding: 2px 6px; border-radius: 6px; border: 1px solid var(--border);
+      color: #cbd5e1;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div class="card">
+      <div class="header">
+        <div class="logo">WB</div>
+        <div class="title">Order Viewer</div>
+        <div class="subtitle">Kafka → Postgres → Cache → HTTP</div>
+      </div>
+
+      <div class="controls">
+        <div class="input">
+          <input id="orderId" placeholder="Введите order_uid, например: b563feb7b2b84b6test" />
+        </div>
+        <button class="btn" id="btnDemo">Demo UID</button>
+        <button class="btn primary" id="btnFetch">Показать</button>
+      </div>
+
+      <div class="status" id="status"><span class="dot"></span><span id="statusText">Готово</span></div>
+
+      <div class="content">
+        <div class="grid">
+          <div class="panel">
+            <h3>Данные заказа</h3>
+            <pre><code id="result" class="muted">// Результат появится здесь</code></pre>
+            <div class="hint">Подсказка: повторный запрос по тому же ID должен быть быстрее (cache hit).</div>
+          </div>
+
+          <div class="panel">
+            <h3>Быстрые действия</h3>
+            <div class="hint">
+              - Вставь UID и нажми <span class="kbd">Показать</span><br/>
+              - Либо нажми <span class="kbd">Demo UID</span> и затем <span class="kbd">Показать</span><br/>
+              - Endpoint: <span class="kbd">GET /order/&lt;order_uid&gt;</span><br/>
+              - Сервер: <span class="kbd">http://localhost:8081</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+<script>
+(function() {
+  const apiBase = window.location.origin; // http://localhost:8081
+  const orderInput = document.getElementById('orderId');
+  const btnFetch = document.getElementById('btnFetch');
+  const btnDemo = document.getElementById('btnDemo');
+  const statusBar = document.getElementById('status');
+  const statusText = document.getElementById('statusText');
+  const result = document.getElementById('result');
+
+  const demoUID = 'b563feb7b2b84b6test';
+
+  function setStatus(text, ok) {
+    statusText.textContent = text;
+    statusBar.classList.remove('ok','err');
+    statusBar.classList.add(ok ? 'ok' : 'err');
+  }
+
+  function pretty(obj) {
+    try { return JSON.stringify(obj, null, 2); }
+    catch { return String(obj); }
+  }
+
+  async function fetchOrder() {
+    const id = (orderInput.value || '').trim();
+    if (!id) {
+      setStatus('Введите order_uid', false);
+      result.textContent = '// order_uid пустой';
+      return;
+    }
+    setStatus('Запрос выполняется...', true);
+    result.textContent = '// ...';
+
+    const t0 = performance.now();
+    try {
+      const resp = await fetch(`${apiBase}/order/${encodeURIComponent(id)}`, {
+        method: 'GET',
+        headers: { 'Accept': 'application/json' },
+      });
+      const t1 = performance.now();
+
+      if (!resp.ok) {
+        const text = await resp.text();
+        setStatus(`Ошибка ${resp.status} за ${Math.round(t1 - t0)}ms`, false);
+        result.textContent = text || `// error ${resp.status}`;
+        return;
+      }
+      const json = await resp.json();
+      setStatus(`OK за ${Math.round(t1 - t0)}ms`, true);
+      result.textContent = pretty(json);
+      result.classList.remove('muted');
+    } catch (e) {
+      setStatus('Сетевая ошибка', false);
+      result.textContent = String(e);
+    }
+  }
+
+  orderInput.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') fetchOrder();
+  });
+  btnFetch.addEventListener('click', fetchOrder);
+  btnDemo.addEventListener('click', () => {
+    orderInput.value = demoUID;
+    orderInput.focus();
+  });
+
+  setTimeout(() => orderInput?.focus(), 200);
+})();
+</script>
+</body>
+</html>

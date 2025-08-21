@@ -1,0 +1,37 @@
+Go modules/workspaces
+go.work
+go.
+
+Binaries / builds
+bin/
+build/
+dist/
+Go build/test artifacts
+*.exe
+*.exe~
+*.dll
+*.so
+*.dylib
+*.test
+Logs
+*.log
+logs/
+server.log
+macOS
+.DS_Store
+
+IDE/editor
+.idea/
+.vscode/
+Env and local config (do not commit secrets)
+.env
+.env
+con.env
+configs/de
+
+Node/web (if ever used)
+node_modules/
+web/.cache/
+Misc
+.tmp/
+temp/

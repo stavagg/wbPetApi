@@ -11,7 +11,7 @@ import (
 	"strings"
 	"time"
 
-	_ "github.com/jackc/pgx/v5/stdlib" // регистрируем драйвер
+	_ "github.com/jackc/pgx/v5/stdlib"
 	"github.com/joho/godotenv"
 	"github.com/stavagg/wbPetApi/internal/cache"
 	"github.com/stavagg/wbPetApi/internal/kafka"
@@ -25,12 +25,10 @@ func healthHandler(w http.ResponseWriter, r *http.Request) {
 }
 
 func main() {
-	// 1) Загружаем .env
 	if err := godotenv.Load("configs/dev.env"); err != nil {
 		log.Println("No .env file found, using environment variables")
 	}
 
-	// 2) Читаем DSN
 	dsn := os.Getenv("POSTGRES_DSN")
 	log.Printf("Effective DSN: %q\n", dsn)
 	if dsn == "" {
@@ -38,7 +36,6 @@ func main() {
 		os.Exit(1)
 	}
 
-	// 3) Подключение к БД
 	db, err := sql.Open("pgx", dsn)
 	if err != nil {
 		log.Fatalf("Failed to open DB connection: %v", err)
@@ -50,7 +47,6 @@ func main() {
 	db.SetConnMaxLifetime(30 * time.Minute)
 	db.SetConnMaxIdleTime(5 * time.Minute)
 
-	// 4) Проверяем соединение
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
 	if err := db.PingContext(ctx); err != nil {
@@ -58,7 +54,6 @@ func main() {
 	}
 	log.Println("DB connected")
 
-	// 5) Репозиторий
 	repo := repository.New(db)
 	cache := cache.New()
 
@@ -80,14 +75,11 @@ func main() {
 			}
 		}()
 	}
-	// 6) Роуты
 
 	mux := http.NewServeMux()
 
-	// health
 	mux.HandleFunc("/health", healthHandler)
 
-	// API: GET /order/{uid}
 	mux.HandleFunc("/order/", func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodGet {
 			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
@@ -129,7 +121,6 @@ func main() {
 		_ = json.NewEncoder(w).Encode(order)
 	})
 
-	// Статика: раздаём папку web (index.html открывается по /)
 	mux.Handle("/", http.FileServer(http.Dir("web")))
 
 	// 7) Старт сервера

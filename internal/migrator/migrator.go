@@ -3,7 +3,6 @@ package migrator
 import (
 	"database/sql"
 	"fmt"
-	"log"
 	"path/filepath"
 
 	"github.com/golang-migrate/migrate/v4"
@@ -23,11 +22,7 @@ func Up(db *sql.DB, path string) error {
 		return fmt.Errorf("migrate init: %w", err)
 	}
 
-	defer func() {
-		if srcErr, dbErr := m.Close(); srcErr != nil || dbErr != nil {
-			log.Printf("migrate close: src=%v db=%v", srcErr, dbErr)
-		}
-	}()
+	// УДАЛЕНО: defer m.Close()
 
 	if err := m.Up(); err != nil && err != migrate.ErrNoChange {
 		return fmt.Errorf("migrate up: %w", err)
@@ -46,20 +41,17 @@ func Down(db *sql.DB, path string, steps int) error {
 	if err != nil {
 		return fmt.Errorf("migrate init: %w", err)
 	}
-	defer func() {
-		if srcErr, dbErr := m.Close(); srcErr != nil || dbErr != nil {
-			log.Printf("migrate close: src=%v db=%v", srcErr, dbErr)
-		}
-	}()
+
+	// Убираем defer m.Close(), чтобы не закрывать *sql.DB
 
 	if steps <= 0 {
 		if err := m.Down(); err != nil && err != migrate.ErrNoChange {
 			return fmt.Errorf("migrate down: %w", err)
 		}
-		return nil
-	}
-	if err := m.Steps(-steps); err != nil && err != migrate.ErrNoChange {
-		return fmt.Errorf("migrate steps: %w", err)
+	} else {
+		if err := m.Steps(-steps); err != nil && err != migrate.ErrNoChange {
+			return fmt.Errorf("migrate steps: %w", err)
+		}
 	}
 	return nil
 }

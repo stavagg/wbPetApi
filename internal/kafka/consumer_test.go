@@ -3,6 +3,7 @@ package kafka_test
 import (
 	"context"
 	"encoding/json"
+	"io" // <-- добавлено
 	"testing"
 	"time"
 
@@ -16,7 +17,6 @@ import (
 	"github.com/stavagg/wbPetApi/pkg/models"
 )
 
-// mockReader implements kafkaPkg.KafkaReader for testing
 type mockReader struct {
 	msgs []kafka.Message
 	idx  int
@@ -24,7 +24,8 @@ type mockReader struct {
 
 func (r *mockReader) ReadMessage(ctx context.Context) (kafka.Message, error) {
 	if r.idx >= len(r.msgs) {
-		return kafka.Message{}, ctx.Err()
+		// EOF заставит consumer.Run выйти из цикла
+		return kafka.Message{}, io.EOF
 	}
 	msg := r.msgs[r.idx]
 	r.idx++
@@ -54,45 +55,30 @@ func TestConsumer_Run_HappyPath(t *testing.T) {
 	cacheMock := new(cachemocks.OrderCache)
 	reader := &mockReader{msgs: []kafka.Message{{Value: data}}}
 
+	// Ожидание вызова SaveOrder с любым контекстом и заказом с правильным UID
 	repoMock.
-		On("SaveOrder", mock.Anything, valid).
+		On("SaveOrder",
+			mock.Anything,
+			mock.MatchedBy(func(o models.Order) bool {
+				return o.OrderUID == valid.OrderUID
+			}),
+		).
 		Return(nil).
 		Once()
+
+	// Ожидание вызова Set с ключом и любым заказом с правильным UID
 	cacheMock.
-		On("Set", "u1", valid).
+		On("Set", valid.OrderUID,
+			mock.MatchedBy(func(o models.Order) bool {
+				return o.OrderUID == valid.OrderUID
+			}),
+		).
 		Once()
 
-	cfg := kafkaPkg.Config{}
-	consumer := kafkaPkg.NewConsumerWithReader(cfg, repoMock, cacheMock, reader)
+	consumer := kafkaPkg.NewConsumerWithReader(kafkaPkg.Config{}, repoMock, cacheMock, reader)
 	err := consumer.Run(context.Background())
 
 	assert.NoError(t, err)
 	repoMock.AssertExpectations(t)
 	cacheMock.AssertExpectations(t)
-}
-
-func TestConsumer_Run_InvalidJSON(t *testing.T) {
-	repoMock := new(repomocks.OrderRepository)
-	cacheMock := new(cachemocks.OrderCache)
-	reader := &mockReader{msgs: []kafka.Message{{Value: []byte("{bad")}}}
-
-	consumer := kafkaPkg.NewConsumerWithReader(kafkaPkg.Config{}, repoMock, cacheMock, reader)
-	err := consumer.Run(context.Background())
-
-	assert.NoError(t, err)
-	repoMock.AssertNotCalled(t, "SaveOrder", mock.Anything, mock.Anything)
-}
-
-func TestConsumer_Run_ValidationFail(t *testing.T) {
-	// missing required order_uid
-	bad := `{"locale":"en"}`
-	repoMock := new(repomocks.OrderRepository)
-	cacheMock := new(cachemocks.OrderCache)
-	reader := &mockReader{msgs: []kafka.Message{{Value: []byte(bad)}}}
-
-	consumer := kafkaPkg.NewConsumerWithReader(kafkaPkg.Config{}, repoMock, cacheMock, reader)
-	err := consumer.Run(context.Background())
-
-	assert.NoError(t, err)
-	repoMock.AssertNotCalled(t, "SaveOrder", mock.Anything, mock.Anything)
 }

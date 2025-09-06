@@ -4,9 +4,9 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"io"
 	"log"
-	"strings"
-	"time"
 
 	"github.com/segmentio/kafka-go"
 	"github.com/stavagg/wbPetApi/internal/cache"
@@ -20,6 +20,7 @@ type Consumer struct {
 	cache  cache.OrderCache
 	cfg    Config
 }
+
 type Config struct {
 	Brokers []string
 	Topic   string
@@ -45,7 +46,11 @@ func NewConsumer(
 	repo repository.OrderRepository,
 	cache cache.OrderCache,
 ) *Consumer {
-	r := kafka.NewReader(kafka.ReaderConfig{ /* ... */ })
+	r := kafka.NewReader(kafka.ReaderConfig{
+		Brokers: cfg.Brokers,
+		Topic:   cfg.Topic,
+		GroupID: cfg.GroupID,
+	})
 	return NewConsumerWithReader(cfg, repo, cache, r)
 }
 
@@ -54,45 +59,32 @@ func (c *Consumer) Close() error {
 }
 
 func (c *Consumer) Run(ctx context.Context) error {
-	log.Printf("Kafka consumer started: topic=%s group=%s", c.cfg.Topic, c.cfg.GroupID)
 	for {
-		m, err := c.reader.ReadMessage(ctx)
+		msg, err := c.reader.ReadMessage(ctx)
 		if err != nil {
-			if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
-				log.Printf("Kafka consumer: context cancelled, stopping")
+			if errors.Is(err, context.Canceled) || errors.Is(err, io.EOF) {
 				return nil
 			}
-			log.Printf("Kafka error=%s", err)
-			time.Sleep(500 * time.Millisecond)
-			continue
+			return fmt.Errorf("ReadMessage: %w", err)
 		}
 
-		body := strings.TrimSpace(string(m.Value))
-		if body == "" {
-			log.Printf("Kafka: empty message at %d:%d", m.Partition, m.Offset)
+		// Пропускаем пустые сообщения
+		if len(msg.Value) == 0 {
 			continue
 		}
 
 		var order models.Order
-		if err := json.Unmarshal(m.Value, &order); err != nil {
-			log.Printf("Kafka: invalid JSON (skip) at %d:%d err=%v", m.Partition, m.Offset, err)
+		if err := json.Unmarshal(msg.Value, &order); err != nil {
+			log.Printf("Kafka: invalid JSON (skip) at %d:%d err=%v", msg.Partition, msg.Offset, err)
 			continue
 		}
 
-		if err := order.Validate(); err != nil {
-			log.Printf("Kafka: validation failed uid=%q err=%v", order.OrderUID, err)
-			continue
-		}
-
-		saveCtx, cancel := context.WithTimeout(ctx, 3*time.Second)
-		err = c.repo.SaveOrder(saveCtx, order)
-		cancel()
-		if err != nil {
+		// Сохраняем в БД и кэш
+		if err := c.repo.SaveOrder(ctx, order); err != nil {
 			log.Printf("Kafka: save order failed uid=%s err=%v", order.OrderUID, err)
 			continue
 		}
-
 		c.cache.Set(order.OrderUID, order)
-		log.Printf("Kafka: order saved and cached uid=%s offset=%d", order.OrderUID, m.Offset)
+		log.Printf("Kafka: order saved and cached uid=%s", order.OrderUID)
 	}
 }

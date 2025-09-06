@@ -1,0 +1,10 @@
+ALTER TABLE orders
+  ALTER COLUMN delivery SET NOT NULL,
+  ALTER COLUMN payment  SET NOT NULL,
+  ALTER COLUMN items    SET NOT NULL,
+  ALTER COLUMN locale   SET NOT NULL,
+  ALTER COLUMN internal_signature SET NOT NULL,
+  ALTER COLUMN customer_id SET NOT NULL,
+  ALTER COLUMN delivery_service SET NOT NULL,
+  ALTER COLUMN shardkey SET NOT NULL,
+  ALTER COLUMN sm_id    SET NOT NULL;

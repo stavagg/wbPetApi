@@ -16,42 +16,18 @@ import (
 	"github.com/stavagg/wbPetApi/internal/repository"
 )
 
+func serveUI(w http.ResponseWriter, r *http.Request) {
+	http.ServeFile(w, r, "web/index.html")
+}
+
 func healthHandler(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusOK)
 	_ = json.NewEncoder(w).Encode(map[string]string{"status": "ok"})
 }
 
-func main() {
-	_ = godotenv.Load("configs/dev.env")
-	cfg, err := config.Load()
-	if err != nil {
-		log.Fatal(err)
-	}
-
-	mux := http.NewServeMux()
-	mux.HandleFunc("/health", healthHandler)
-	// /order/{uid}
-	mux.HandleFunc("/order/", func(w http.ResponseWriter, r *http.Request) {
-		if r.Method != http.MethodGet {
-			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
-			return
-		}
-		uid := strings.TrimPrefix(r.URL.Path, "/order/")
-		if uid == "" {
-			http.Error(w, "order id required", http.StatusBadRequest)
-			return
-		}
-
-		http.Error(w, "not initialized", http.StatusInternalServerError)
-	})
-
-	a, err := app.New(cfg, mux)
-	if err != nil {
-		log.Fatal(err)
-	}
-
-	mux.HandleFunc("/order/", func(w http.ResponseWriter, r *http.Request) {
+func orderHandler(a *app.App) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodGet {
 			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 			return
@@ -68,9 +44,9 @@ func main() {
 			return
 		}
 
-		reqCtx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
+		ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
 		defer cancel()
-		order, err := a.Repository().GetOrder(reqCtx, uid)
+		order, err := a.Repository().GetOrder(ctx, uid)
 		if err != nil {
 			if errors.Is(err, repository.ErrNotFound) {
 				http.Error(w, "order not found", http.StatusNotFound)
@@ -79,12 +55,35 @@ func main() {
 			http.Error(w, "internal error", http.StatusInternalServerError)
 			return
 		}
+
 		a.Cache().Set(uid, order)
 		w.Header().Set("Content-Type", "application/json")
 		_ = json.NewEncoder(w).Encode(order)
-	})
+	}
+}
+
+func main() {
+	_ = godotenv.Load("configs/dev.env")
+	cfg, err := config.Load()
+	if err != nil {
+		log.Fatalf("load config: %v", err)
+	}
+	log.Printf("Loaded Kafka config – brokers=%v, topic=%q, group=%q",
+		cfg.Kafka.Brokers, cfg.Kafka.Topic, cfg.Kafka.GroupID,
+	)
+
+	mux := http.NewServeMux()
+	mux.HandleFunc("/", serveUI)
+	mux.HandleFunc("/health", healthHandler)
+
+	a, err := app.New(cfg, mux)
+	if err != nil {
+		log.Fatalf("app init: %v", err)
+	}
+
+	mux.HandleFunc("/order/", orderHandler(a))
 
 	if err := a.Run(); err != nil {
-		log.Fatal(err)
+		log.Fatalf("app run: %v", err)
 	}
 }

@@ -15,6 +15,11 @@ type Repository struct {
 	db *sql.DB
 }
 
+type OrderRepository interface {
+	GetOrder(ctx context.Context, uid string) (models.Order, error)
+	SaveOrder(ctx context.Context, order models.Order) error
+}
+
 func New(db *sql.DB) *Repository {
 	return &Repository{db: db}
 }

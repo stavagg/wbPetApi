@@ -9,42 +9,44 @@ import (
 	"time"
 
 	"github.com/segmentio/kafka-go"
+	"github.com/stavagg/wbPetApi/internal/cache"
 	"github.com/stavagg/wbPetApi/internal/repository"
 	"github.com/stavagg/wbPetApi/pkg/models"
 )
 
-type Cache interface {
-	Set(key string, o models.Order)
-}
-
 type Consumer struct {
-	reader *kafka.Reader
-	repo   *repository.Repository
-	cache  Cache
+	reader KafkaReader
+	repo   repository.OrderRepository
+	cache  cache.OrderCache
+	cfg    Config
 }
-
 type Config struct {
 	Brokers []string
 	Topic   string
 	GroupID string
 }
 
-func NewConsumer(cfg Config, repo *repository.Repository, cache Cache) *Consumer {
-	r := kafka.NewReader(kafka.ReaderConfig{
-		Brokers:         cfg.Brokers,
-		GroupID:         cfg.GroupID,
-		Topic:           cfg.Topic,
-		MinBytes:        1,
-		MaxBytes:        10e6,
-		CommitInterval:  time.Second,
-		StartOffset:     kafka.LastOffset,
-		ReadLagInterval: -1,
-	})
-	return &Consumer{
-		reader: r,
-		repo:   repo,
-		cache:  cache,
-	}
+type KafkaReader interface {
+	ReadMessage(ctx context.Context) (kafka.Message, error)
+	Close() error
+}
+
+func NewConsumerWithReader(
+	cfg Config,
+	repo repository.OrderRepository,
+	cache cache.OrderCache,
+	reader KafkaReader,
+) *Consumer {
+	return &Consumer{reader: reader, repo: repo, cache: cache, cfg: cfg}
+}
+
+func NewConsumer(
+	cfg Config,
+	repo repository.OrderRepository,
+	cache cache.OrderCache,
+) *Consumer {
+	r := kafka.NewReader(kafka.ReaderConfig{ /* ... */ })
+	return NewConsumerWithReader(cfg, repo, cache, r)
 }
 
 func (c *Consumer) Close() error {
@@ -52,12 +54,12 @@ func (c *Consumer) Close() error {
 }
 
 func (c *Consumer) Run(ctx context.Context) error {
-	log.Printf("Kafka consumer started: topic=%s group=%s", c.reader.Config().Topic, c.reader.Config().GroupID)
+	log.Printf("Kafka consumer started: topic=%s group=%s", c.cfg.Topic, c.cfg.GroupID)
 	for {
 		m, err := c.reader.ReadMessage(ctx)
 		if err != nil {
 			if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
-				log.Printf("Kafka consumer: contex cancelled, stopping")
+				log.Printf("Kafka consumer: context cancelled, stopping")
 				return nil
 			}
 			log.Printf("Kafka error=%s", err)
@@ -77,8 +79,8 @@ func (c *Consumer) Run(ctx context.Context) error {
 			continue
 		}
 
-		if order.OrderUID == "" || len(order.Items) == 0 || order.Payment.Transaction == "" {
-			log.Printf("Kafka: invalid order payload (skip) uid=%q", order.OrderUID)
+		if err := order.Validate(); err != nil {
+			log.Printf("Kafka: validation failed uid=%q err=%v", order.OrderUID, err)
 			continue
 		}
 
@@ -89,6 +91,7 @@ func (c *Consumer) Run(ctx context.Context) error {
 			log.Printf("Kafka: save order failed uid=%s err=%v", order.OrderUID, err)
 			continue
 		}
+
 		c.cache.Set(order.OrderUID, order)
 		log.Printf("Kafka: order saved and cached uid=%s offset=%d", order.OrderUID, m.Offset)
 	}
